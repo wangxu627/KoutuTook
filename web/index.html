@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- KoutuTook 本地图集工作台：处理设置、画布预览和切片导出。 -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KoutuTook · Sprite Studio</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true">✦</span><strong>KoutuTook</strong><span class="sub">/ SPRITE STUDIO</span></div>
+    <span class="local"><i></i> 本地工作台</span>
+  </header>
+  <main>
+    <section class="intro">
+      <div><p class="eyebrow">01 / ASSET WORKBENCH</p><h1>图集工作台<span>.</span></h1>
+      <p class="muted">从纯色底图到透明游戏素材。抠图、拆分、重新打包，一处完成。</p></div>
+      <label class="button primary upload">＋ 导入图片<input id="file" type="file" accept=".png,.jpeg,.jpg,.jfif,image/png,image/jpeg"></label>
+    </section>
+
+    <div class="workspace">
+      <section class="panel stage" id="drop" aria-label="图片预览及拖放区">
+        <div class="bar">
+          <div class="tabs" aria-label="预览模式">
+            <button data-view="result" aria-pressed="true" disabled>抠图结果</button>
+            <button data-view="original" aria-pressed="false" disabled>原图</button>
+            <button data-view="sheet" aria-pressed="false" disabled>打包图集</button>
+          </div>
+          <div class="view-options">
+            <select id="backdrop" aria-label="预览底色"><option value="checker">棋盘格</option><option value="dark">深色</option><option value="light">浅色</option></select>
+            <select id="zoom" aria-label="预览缩放"><option value="fit">适应画布</option><option value="1">100%</option><option value="2">200%</option></select>
+          </div>
+        </div>
+        <div id="viewport" class="viewport checker">
+          <div id="empty" class="empty">
+            <div class="drop-icon" aria-hidden="true">↥</div>
+            <h2>把图片拖到这里</h2>
+            <p>PNG / JPEG / JFIF · 最大 25 MiB / 850 万像素</p>
+            <button id="choose" class="button">或选择本地图片 ↗</button>
+          </div>
+          <img id="preview" alt="素材预览" hidden>
+        </div>
+        <footer class="stage-footer"><span id="filename">尚未导入图片</span><span id="dimensions">—</span></footer>
+      </section>
+
+      <aside class="panel settings">
+        <section>
+          <p class="eyebrow">02 / MATTE</p><h2>去除背景</h2>
+          <label class="row"><span>手动指定底色</span><input id="manual" type="checkbox"></label>
+          <label class="row" id="color-row" hidden><span>背景色 <code id="hex">#FD0075</code></span><input id="color" type="color" value="#fd0075"></label>
+          <label class="row"><span>只移除外部背景</span><input id="exterior" type="checkbox"></label>
+          <p class="hint">默认自动识别。开启外部模式会保留封闭字孔。</p>
+          <button id="process" class="button primary full" disabled>✦ 应用抠图</button>
+        </section>
+        <section>
+          <p class="eyebrow">03 / REFINE</p><h2>边缘微调</h2>
+          <label class="row" for="cleanup">清理低透明度 <output id="alpha-value">0%</output></label>
+          <input id="cleanup" type="range" min="0" max="30" value="0" disabled>
+          <p class="hint">只移除低于阈值的淡边或噪点，不改变不透明像素。</p>
+          <button id="download" class="button full" disabled>↓ 下载透明 PNG</button>
+        </section>
+        <section>
+          <p class="eyebrow">04 / PACK</p><h2>切片与打包</h2>
+          <button id="split" class="button full" disabled>▦ 自动切片</button>
+          <div class="packing">
+            <label>列数<input id="columns" type="number" min="1" max="24" value="6"></label>
+            <label>间距 px<input id="spacing" type="number" min="0" max="64" value="8"></label>
+          </div>
+          <button id="pack" class="button full" disabled>生成新图集</button>
+          <div class="pair"><button id="sheet-download" class="button" disabled>↓ 图集</button><button id="zip" class="button" disabled>↓ 切片 ZIP</button></div>
+        </section>
+      </aside>
+    </div>
+
+    <p id="status" role="status" aria-live="polite">准备就绪 · 所有图片只在本机处理</p>
+    <section class="panel gallery" id="gallery" hidden>
+      <div class="gallery-head"><div><p class="eyebrow">05 / SPRITE LIBRARY</p><h2>切片预览</h2></div><span id="count" class="muted"></span></div>
+      <p class="hint">点击单张切片即可下载原尺寸 PNG。</p>
+      <div id="tiles" class="tiles"></div>
+    </section>
+  </main>
+</body>
+</html>

@@ -2,13 +2,14 @@
 
 import argparse
 from pathlib import Path
+from typing import BinaryIO, Iterator
 
 import numpy as np
 from PIL import Image, ImageOps
 from scipy import ndimage as ndi
 
 
-def cutout(path: Path, exterior_only: bool = False, *, background: str | None = None) -> Image.Image:
+def cutout(path: Path | BinaryIO, exterior_only: bool = False, *, background: str | None = None) -> Image.Image:
     """以边框主色或指定的 #RRGGBB 为底输出 RGBA；可保留孔洞。未找到底色时报错。"""
     with Image.open(path) as src:
         jpeg = src.format == "JPEG" and src.mode == "RGB"
@@ -141,8 +142,8 @@ def cutout(path: Path, exterior_only: bool = False, *, background: str | None = 
     return Image.fromarray(out)
 
 
-def split_sprites(image: Image.Image, directory: Path) -> int:
-    """按可见像素连通性输出独立 RGBA 图；合并落入主体包围盒的小装饰，不覆盖已有目录。"""
+def sprite_tiles(image: Image.Image) -> Iterator[Image.Image]:
+    """按可见像素连通性产出裁紧的 RGBA 图；没有可见内容时报错。"""
     data = np.asarray(image)
     alpha = data[:, :, 3]
     labels, count = ndi.label(alpha > 0, structure=np.ones((3, 3)))
@@ -170,15 +171,25 @@ def split_sprites(image: Image.Image, directory: Path) -> int:
         groups.setdefault(parent, []).append(i)
     if not groups:
         raise ValueError("没有检测到可导出的 sprite。")
-    directory.mkdir()
-    for index, key in enumerate(sorted(groups, key=lambda k: (boxes[k-1][0].start, boxes[k-1][1].start)), 1):
+    for key in sorted(groups, key=lambda k: (boxes[k-1][0].start, boxes[k-1][1].start)):
         members = groups[key]
         pieces = [boxes[k - 1] for k in members]
         region = tuple(slice(min(p[d].start for p in pieces), max(p[d].stop for p in pieces)) for d in (0, 1))
         tile = data[region].copy()
         tile[~np.isin(labels[region], members)] = 0
-        Image.fromarray(tile).save(directory / f"sprite_{index:03d}.png")
-    return len(groups)
+        yield Image.fromarray(tile)
+
+
+def split_sprites(image: Image.Image, directory: Path) -> int:
+    """将独立 RGBA 图写入新目录并返回数量，不覆盖已有文件。"""
+    tiles = sprite_tiles(image)
+    first = next(tiles)
+    directory.mkdir()
+    first.save(directory / "sprite_001.png")
+    count = 1
+    for count, tile in enumerate(tiles, 2):
+        tile.save(directory / f"sprite_{count:03d}.png")
+    return count
 
 
 def main() -> None:
