@@ -2,7 +2,10 @@
 
 import argparse
 import base64
+import ipaddress
 import json
+import os
+import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
@@ -23,6 +26,29 @@ FILES = {
 MAX_BYTES = 25 * 1024**2
 MAX_PIXELS = 8_500_000
 PROCESSING = Lock()
+
+
+def local_hosts() -> set[str]:
+    """收集回环地址、主机名和本机 IPv4，用于校验请求 Host。"""
+    hosts = {"127.0.0.1", "localhost"}
+    name = socket.gethostname()
+    hosts.add(name.lower())
+    try:
+        for info in socket.getaddrinfo(name, None, socket.AF_INET):
+            hosts.add(info[4][0])
+    except OSError:
+        pass
+    return hosts
+
+
+def allowed_hosts() -> set[str]:
+    """在默认本机地址之外，用环境变量追加允许的 Host；* 表示任意 Host。"""
+    hosts = local_hosts()
+    extra = os.environ.get("KOUTUTOOK_ALLOWED_HOSTS", "").strip().lower()
+    if extra == "*":
+        return {"*"}
+    hosts.update(item.strip() for item in extra.split(",") if item.strip())
+    return hosts
 
 
 def png(image: Image.Image) -> bytes:
@@ -65,10 +91,13 @@ class Handler(BaseHTTPRequestHandler):
         if request.path not in ("/api/cutout", "/api/sprites"):
             self.send_error(404)
             return
-        addresses = {f"{host}:{self.server.server_port}" for host in ("127.0.0.1", "localhost")}
-        host = self.headers.get("Host")
+        allowed = getattr(self.server, "allowed_hosts", allowed_hosts())
+        addresses = {f"{host}:{self.server.server_port}" for host in allowed}
+        host = (self.headers.get("Host") or "").lower()
         origin = self.headers.get("Origin")
-        if host not in addresses or (origin is not None and origin != f"http://{host}"):
+        host_ok = "*" in allowed or host in addresses
+        if (not host_ok or not host.endswith(f":{self.server.server_port}")
+                or (origin is not None and origin.lower() != f"http://{host}")):
             self.send_error(403)
             return
         try:
@@ -116,12 +145,21 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    """在回环地址启动服务器，默认端口为 8765，Ctrl+C 停止。"""
+    """启动服务器，默认仅监听本机；--host 0.0.0.0 可开放局域网，Ctrl+C 停止。"""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--host", default="127.0.0.1", help="监听地址，0.0.0.0 表示所有网卡")
+    parser.add_argument("--port", type=int, default=18080)
     args = parser.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+    with ThreadingHTTPServer((args.host, args.port), Handler) as server:
+        server.allowed_hosts = allowed_hosts()
         print(f"KoutuTook: http://127.0.0.1:{server.server_port}", flush=True)
+        for address in sorted(server.allowed_hosts):
+            try:
+                ip = ipaddress.ip_address(address)
+            except ValueError:
+                continue
+            if ip.is_private and not ip.is_loopback and not ip.is_link_local:
+                print(f"KoutuTook: http://{address}:{server.server_port}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
