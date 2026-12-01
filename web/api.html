@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KoutuTook · HTTP API 文档</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+.doc { max-width: 920px; margin: auto; padding: 30px 24px 70px; line-height: 1.75; }
+.doc h1 { font-size: 32px; margin-bottom: 16px; letter-spacing: -.04em; }
+.doc h2 { font-size: 21px; margin: 34px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.doc h3 { font-size: 17px; margin: 24px 0 8px; }
+.doc a { color: var(--accent); }
+.doc code { background: #242433; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; font-size: .9em; }
+.doc pre { background: #0e0e16; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow: auto; }
+.doc pre code { background: none; border: 0; padding: 0; color: #ded9f5; }
+.doc table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; }
+.doc th, .doc td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+.doc th { background: #242433; color: var(--accent); }
+.doc blockquote { margin: 12px 0; padding: 8px 14px; border-left: 3px solid var(--accent); background: #20202e; color: var(--muted); }
+.head-actions { display: flex; align-items: center; gap: 10px; }
+.api-link { color: var(--accent); text-decoration: none; border: 1px solid var(--line); border-radius: 30px; padding: 5px 12px; font-size: 12px; white-space: nowrap; }
+.api-link:hover { border-color: var(--accent); }
+@media (max-width: 640px) { .doc { padding: 20px 14px 50px; } .doc table { font-size: 12px; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true">✦</span><strong>KoutuTook</strong><span class="sub">/ HTTP API</span></div>
+  <div class="head-actions"><a class="api-link" href="/">← 返回工作台</a></div>
+</header>
+<main class="doc">
+<h1>KoutuTook HTTP API</h1>
+<p>除网页工作台外，KoutuTook 提供一套 JSON 接口，供脚本、后端服务和前端页面直接调用抠图与 sprite 拆分能力。图片只在内存中处理，不写入磁盘。</p>
+<h2>接口清单</h2>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>路径</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/v1/health</code></td>
+<td>探活，返回版本、限制与端点清单</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/v1/cutout</code></td>
+<td>抠除纯色背景，返回透明 PNG</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/v1/sprites</code></td>
+<td>把已透明的图片拆成独立 sprite</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/v1/extract</code></td>
+<td>一步完成抠图 + 拆分（推荐）</td>
+</tr>
+</tbody>
+</table>
+<p>原有的 <code>/api/cutout</code>、<code>/api/sprites</code> 二进制接口继续保留，见文末兼容说明。</p>
+<h2>通用约定</h2>
+<p><strong>请求</strong>：<code>POST</code> 的 <code>Content-Type</code> 为 <code>application/json</code>，图片放在 <code>image</code> 字段中，值为 base64 字符串（可带 <code>data:image/...;base64,</code> 前缀）。</p>
+<p><strong>响应</strong>：所有 v1 接口返回统一信封。</p>
+<pre><code class="language-json">// 成功
+{ &quot;ok&quot;: true, &quot;data&quot;: { ... } }
+
+// 失败
+{ &quot;ok&quot;: false, &quot;error&quot;: { &quot;code&quot;: &quot;INVALID_REQUEST&quot;, &quot;message&quot;: &quot;缺少 image 字段（base64 字符串）。&quot; } }
+</code></pre>
+<p><strong>访问控制</strong>：本机/局域网模式会校验来源；以 <code>KOUTUTOOK_ALLOWED_HOSTS=*</code> 部署的公网服务对来源不做限制，已开放 CORS（<code>Access-Control-Allow-Origin: *</code>），浏览器可直接调用。若公网链接带 <code>sharecode</code> 查询参数，调用 API 时须原样带上，例如 <code>/api/v1/extract?sharecode=ABC23XYZ89</code>。</p>
+<p><strong>限制</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>上限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解码后图片大小</td>
+<td>25 MiB</td>
+</tr>
+<tr>
+<td>图片像素数</td>
+<td>850 万</td>
+</tr>
+<tr>
+<td>单张图切片数</td>
+<td>500</td>
+</tr>
+<tr>
+<td>图片格式</td>
+<td>PNG / JPEG / JFIF，单帧</td>
+</tr>
+</tbody>
+</table>
+<p>base64 请求体上限约为 50 MiB。超出会返回 <code>413</code>。</p>
+<h2><code>GET /api/v1/health</code></h2>
+<pre><code class="language-json">{
+  &quot;ok&quot;: true,
+  &quot;data&quot;: {
+    &quot;version&quot;: &quot;1.0.0&quot;,
+    &quot;limits&quot;: { &quot;max_bytes&quot;: 26214400, &quot;max_pixels&quot;: 8500000, &quot;max_sprites&quot;: 500 },
+    &quot;endpoints&quot;: [&quot;/api/v1/cutout&quot;, &quot;/api/v1/sprites&quot;, &quot;/api/v1/extract&quot;]
+  }
+}
+</code></pre>
+<h2><code>POST /api/v1/cutout</code></h2>
+<p>把纯色底图片转为透明 PNG。</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>类型</th>
+<th>必填</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>image</code></td>
+<td>string</td>
+<td>是</td>
+<td>base64 图片</td>
+</tr>
+<tr>
+<td><code>background</code></td>
+<td>string</td>
+<td>否</td>
+<td>手动指定底色 <code>#RRGGBB</code>；默认自动从画布边缘估算</td>
+</tr>
+<tr>
+<td><code>exterior_only</code></td>
+<td>boolean</td>
+<td>否</td>
+<td>只抠除连到图框的底色，保留封闭区域；默认 <code>false</code></td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-bash">curl -sS -X POST &quot;$BASE/api/v1/cutout&quot; \
+  -H 'Content-Type: application/json' \
+  -d &quot;{\&quot;image\&quot;:\&quot;$B64\&quot;}&quot;
+</code></pre>
+<p>响应 <code>data</code>：</p>
+<pre><code class="language-json">{
+  &quot;image&quot;: &quot;iVBORw0KGgo...&quot;,
+  &quot;width&quot;: 72,
+  &quot;height&quot;: 48,
+  &quot;mime&quot;: &quot;image/png&quot;
+}
+</code></pre>
+<p><code>image</code> 即透明 PNG 的 base64，可直接保存，也可传给 <code>/api/v1/sprites</code>。</p>
+<h2><code>POST /api/v1/sprites</code></h2>
+<p>把已透明的图片拆成独立 sprite。输入通常来自 <code>/api/v1/cutout</code> 的 <code>data.image</code>。</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>类型</th>
+<th>必填</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>image</code></td>
+<td>string</td>
+<td>是</td>
+<td>base64 透明 PNG</td>
+</tr>
+<tr>
+<td><code>format</code></td>
+<td>string</td>
+<td>否</td>
+<td><code>json</code>（默认）或 <code>zip</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>format=json</code> 响应 <code>data</code>：</p>
+<pre><code class="language-json">{
+  &quot;count&quot;: 2,
+  &quot;format&quot;: &quot;json&quot;,
+  &quot;sprites&quot;: [
+    { &quot;index&quot;: 1, &quot;width&quot;: 17, &quot;height&quot;: 17, &quot;image&quot;: &quot;iVBORw0KGgo...&quot; },
+    { &quot;index&quot;: 2, &quot;width&quot;: 17, &quot;height&quot;: 17, &quot;image&quot;: &quot;iVBORw0KGgo...&quot; }
+  ]
+}
+</code></pre>
+<p><code>format=zip</code> 响应 <code>data</code>：</p>
+<pre><code class="language-json">{
+  &quot;count&quot;: 2,
+  &quot;format&quot;: &quot;zip&quot;,
+  &quot;filename&quot;: &quot;sprites.zip&quot;,
+  &quot;archive&quot;: &quot;UEsDBBQ...&quot;
+}
+</code></pre>
+<p><code>archive</code> 是 ZIP 的 base64，包内为 <code>sprite_001.png</code>、<code>sprite_002.png</code> ……</p>
+<h2><code>POST /api/v1/extract</code></h2>
+<p>一步完成抠图与拆分，是最常用的入口。字段为 <code>cutout</code> 与 <code>sprites</code> 的并集：<code>image</code>、<code>background</code>、<code>exterior_only</code>、<code>format</code>。</p>
+<ul>
+<li>输入为不透明图时：先抠图，再拆分，<code>background</code> / <code>exterior_only</code> 生效。</li>
+<li>输入本身已有透明度时：跳过抠图直接拆分，避免重复去底。</li>
+</ul>
+<pre><code class="language-bash">BASE=&quot;https://your-host&quot;
+CODE=&quot;your-sharecode&quot;          # 无访问控制时留空
+B64=$(base64 -w0 spritesheet.png)   # macOS: base64 -i spritesheet.png | tr -d '\n'
+
+curl -sS -X POST &quot;$BASE/api/v1/extract?sharecode=$CODE&quot; \
+  -H 'Content-Type: application/json' \
+  -d &quot;{\&quot;image\&quot;:\&quot;$B64\&quot;,\&quot;format\&quot;:\&quot;json\&quot;}&quot; | python3 -m json.tool
+</code></pre>
+<p>响应 <code>data</code> 与 <code>/api/v1/sprites</code> 相同。</p>
+<h2>调用示例</h2>
+<h3>Python</h3>
+<pre><code class="language-python">import base64
+import json
+import urllib.request
+
+BASE = &quot;https://your-host&quot;
+SHARECODE = &quot;your-sharecode&quot;  # 无访问控制时设为 &quot;&quot;
+
+
+def call(path, payload):
+    url = f&quot;{BASE}{path}&quot;
+    if SHARECODE:
+        url += f&quot;?sharecode={SHARECODE}&quot;
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode(&quot;utf-8&quot;),
+        headers={&quot;Content-Type&quot;: &quot;application/json&quot;},
+        method=&quot;POST&quot;,
+    )
+    with urllib.request.urlopen(request, timeout=120) as reply:
+        return json.load(reply)
+
+
+image = base64.b64encode(open(&quot;spritesheet.png&quot;, &quot;rb&quot;).read()).decode()
+result = call(&quot;/api/v1/extract&quot;, {&quot;image&quot;: image})
+if not result[&quot;ok&quot;]:
+    raise RuntimeError(result[&quot;error&quot;][&quot;message&quot;])
+
+for sprite in result[&quot;data&quot;][&quot;sprites&quot;]:
+    name = f&quot;sprite_{sprite['index']:03d}.png&quot;
+    with open(name, &quot;wb&quot;) as stream:
+        stream.write(base64.b64decode(sprite[&quot;image&quot;]))
+    print(name, sprite[&quot;width&quot;], &quot;x&quot;, sprite[&quot;height&quot;])
+</code></pre>
+<h3>JavaScript / 浏览器</h3>
+<pre><code class="language-js">const BASE = &quot;https://your-host&quot;;
+const SHARECODE = &quot;your-sharecode&quot;; // 无访问控制时设为 &quot;&quot;
+
+function toBase64(file) {
+  return new Promise((resolve, reject) =&gt; {
+    const reader = new FileReader();
+    reader.onload = () =&gt; resolve(reader.result.split(&quot;,&quot;)[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function extract(file) {
+  const query = SHARECODE ? `?sharecode=${SHARECODE}` : &quot;&quot;;
+  const response = await fetch(`${BASE}/api/v1/extract${query}`, {
+    method: &quot;POST&quot;,
+    headers: { &quot;Content-Type&quot;: &quot;application/json&quot; },
+    body: JSON.stringify({ image: await toBase64(file), format: &quot;json&quot; }),
+  });
+  const result = await response.json();
+  if (!result.ok) throw new Error(result.error.message);
+  return result.data.sprites; // 每项含 index / width / height / image(base64 PNG)
+}
+</code></pre>
+<h2>错误码</h2>
+<table>
+<thead>
+<tr>
+<th>错误码</th>
+<th>HTTP</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>INVALID_REQUEST</code></td>
+<td>400</td>
+<td>请求体非 JSON、缺 <code>image</code>、字段类型错误、<code>format</code> 非法或 base64 无效</td>
+</tr>
+<tr>
+<td><code>REQUEST_TOO_LARGE</code></td>
+<td>413</td>
+<td>请求体超过约 50 MiB</td>
+</tr>
+<tr>
+<td><code>IMAGE_TOO_LARGE</code></td>
+<td>413</td>
+<td>图片超过 25 MiB 或 850 万像素</td>
+</tr>
+<tr>
+<td><code>INVALID_IMAGE</code></td>
+<td>400</td>
+<td>无法解码、非 PNG/JPEG、动图或损坏</td>
+</tr>
+<tr>
+<td><code>INVALID_BACKGROUND</code></td>
+<td>400</td>
+<td><code>background</code> 不是 <code>#RRGGBB</code></td>
+</tr>
+<tr>
+<td><code>ALREADY_TRANSPARENT</code></td>
+<td>400</td>
+<td>对已有透明度的图片调用 <code>/api/v1/cutout</code></td>
+</tr>
+<tr>
+<td><code>NO_BACKGROUND</code></td>
+<td>400</td>
+<td>无法可靠估计底色，可尝试指定 <code>background</code></td>
+</tr>
+<tr>
+<td><code>NO_SPRITES</code></td>
+<td>400</td>
+<td>未检测到可导出的 sprite</td>
+</tr>
+<tr>
+<td><code>TOO_MANY_SPRITES</code></td>
+<td>400</td>
+<td>切片超过 500 个，请先清理边缘噪点</td>
+</tr>
+<tr>
+<td><code>PROCESSING_FAILED</code></td>
+<td>400</td>
+<td>其他图像运算失败</td>
+</tr>
+<tr>
+<td><code>NOT_FOUND</code></td>
+<td>404</td>
+<td>未知的 API 端点</td>
+</tr>
+<tr>
+<td><code>INTERNAL_ERROR</code></td>
+<td>500</td>
+<td>服务内部错误</td>
+</tr>
+</tbody>
+</table>
+<p>错误响应示例：</p>
+<pre><code class="language-json">{
+  &quot;ok&quot;: false,
+  &quot;error&quot;: { &quot;code&quot;: &quot;NO_BACKGROUND&quot;, &quot;message&quot;: &quot;无法可靠估计底色：请确保过半图框是同一种背景色。&quot; }
+}
+</code></pre>
+<h2>旧接口兼容</h2>
+<p>以下接口保持不变，适合直接上传/下载二进制的场景。</p>
+<table>
+<thead>
+<tr>
+<th>端点</th>
+<th>请求体</th>
+<th>查询参数</th>
+<th>响应</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /api/cutout</code></td>
+<td>原始 PNG/JPEG 字节</td>
+<td><code>exterior=1</code>、<code>background=#RRGGBB</code></td>
+<td><code>image/png</code></td>
+</tr>
+<tr>
+<td><code>POST /api/sprites</code></td>
+<td>原始透明 PNG 字节</td>
+<td><code>download=zip</code></td>
+<td>JSON 数组或 <code>application/zip</code></td>
+</tr>
+</tbody>
+</table>
+<p>旧接口切片 JSON 的字段名是 <code>png</code>，v1 对应字段是 <code>image</code>；其余语义一致。</p>
+</main>
+</body>
+</html>

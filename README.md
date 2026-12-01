@@ -72,8 +72,12 @@ python cutout.py ".\spritesheet.png" --background "#FD0075" --sprites ".\sprites
 
 建议生成时使用平涂、无纹理且与前景有区别的纯色底，避免 JPEG 中间转码，并为计划单独切出的图标留出间距。输入和输出都保存在本机。
 
+### HTTP API
+
+除网页外，还提供 JSON 接口供脚本、后端服务和前端页面调用：`/api/v1/cutout` 抠图、`/api/v1/sprites` 切片、`/api/v1/extract` 一步完成两者。统一返回 `{ "ok": ... }` 信封与稳定错误码，支持 base64 图片输入输出、data URL 和 ZIP 打包，并已开放 CORS。详见 [API.md](API.md)。
+
 ## 测试
 
 ```powershell
-python -m unittest -v test_cutout test_web
+python -m unittest -v test_cutout test_web test_api
 ```

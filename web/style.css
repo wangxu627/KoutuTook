@@ -79,3 +79,6 @@ output, code { color: var(--accent); }
   .bar { flex-wrap: wrap; }
 }
 @media (max-width: 410px) { .sub { display: none; } }
+.head-actions { display: flex; align-items: center; gap: 10px; }
+.api-link { color: var(--accent); text-decoration: none; border: 1px solid var(--line); border-radius: 30px; padding: 5px 12px; font-size: 12px; white-space: nowrap; }
+.api-link:hover { border-color: var(--accent); }
